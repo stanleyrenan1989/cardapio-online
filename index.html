@@ -122,13 +122,20 @@ section.cat h2{grid-column:1/-1;margin-left:0;margin-right:0}
 .item{border:1px solid var(--line);border-radius:14px;margin-bottom:12px}
 .item:first-of-type{border-top:1px solid var(--line)}
 }
+.sab{margin:4px 16px 12px}.sab b{display:block;margin-bottom:8px}
+.sab .opt{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sab .opt button{min-height:46px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);font-weight:700;cursor:pointer}
+.sab .opt button.on{border-color:var(--acc);background:var(--tint);color:var(--acc)}
+.strow{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-top:16px}
+.strow .st{margin-top:0}.st.perto i{background:#fb923c}
+.shr{display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:0 14px;border:0;border-radius:999px;background:#ffffff1f;color:#fff;font-weight:600;font-size:.9rem;cursor:pointer}
 </style>
 </head>
 <body>
 <div class="app" id="app">
   <header class="top">
     <div class="id"><div class="logo" id="logo" aria-hidden="true"></div><div><h1 id="nome"></h1><p id="slogan"></p></div></div>
-    <div class="st" id="st" role="status"><i aria-hidden="true"></i><span id="sttx"></span></div>
+    <div class="strow"><div class="st" id="st"><i aria-hidden="true"></i><span id="sttx"></span></div><button type="button" class="shr" id="shr"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>Compartilhar</button></div>
     <ul class="info" id="info"></ul>
   </header>
   <div class="sb"><input id="q" type="search" placeholder="Buscar no cardápio" aria-label="Buscar no cardápio" autocomplete="off"></div>
@@ -174,12 +181,12 @@ function agora(){const p=new Intl.DateTimeFormat("en-US",{timeZone:"America/Sao_
   return{d:["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].indexOf(g("weekday")),n:+g("hour")*60+ +g("minute")}}
 function status(){if(!R.pausado&&(!R.abre||!R.fecha))return{ab:true,t:"",sem:true};if(R.pausado)return{ab:false,t:"Pedidos pausados pelo restaurante"};const a=hm(R.abre),f=hm(R.fecha),{d,n}=agora(),dia=k=>R.dias.includes((k+7)%7);
   const ab=a<f?dia(d)&&n>=a&&n<f:(dia(d)&&n>=a)||(dia(d-1)&&n<f);
-  if(ab)return{ab,t:"Aberto agora, fecha às "+R.fecha};
+  if(ab){let m=f-n;if(m<=0)m+=1440;return{ab,t:m<=60?"Aberto agora, fecha em "+m+" min":"Aberto agora, fecha às "+R.fecha,perto:m<=60}}
   let q="";if(dia(d)&&n<a)q="hoje";else for(let k=1;k<=7;k++)if(dia(d+k)){q=k===1?"amanhã":DIAS[(d+k)%7];break}
   return{ab,t:"Fechado agora, abre "+q+" às "+R.abre}}
 
 /* estado */
-let C=[],S=null,passo=1,cupom="",busca="";
+let C=[],S=null,passo=1,cupom="",busca="",nsab=1,primeiro=null;
 let ped={nome:"",tipo:"Entrega",rua:"",num:"",bairro:"",comp:"",pag:"",troco:"",ofertas:false,lembrar:false};
 try{const s=JSON.parse(localStorage.getItem("cardapio_cliente")||"null");if(s){Object.assign(ped,s);ped.lembrar=true}}catch{}
 
@@ -190,17 +197,21 @@ const total=()=>subtotal()-desconto()+taxa();
 const qtdTotal=()=>C.reduce((a,i)=>a+i.qtd,0);
 
 /* ---------- tela principal ---------- */
+function chip(){const s=status();$("st").classList.toggle("no",!s.ab);$("st").classList.toggle("perto",!!s.perto);$("sttx").textContent=s.t;$("st").hidden=!!s.sem}
 function topo(){
   $("logo").innerHTML=/^(data:image|https?:)/.test(R.logo)?`<img src="${h(R.logo)}" alt="">`:h(R.logo);$("nome").textContent=R.nome;$("slogan").textContent=R.slogan;
-  const s=status();$("st").classList.toggle("no",!s.ab);$("sttx").textContent=s.t;$("st").hidden=!!s.sem;
+  chip();
   $("info").innerHTML=`${R.tempo?`<li>🛵 ${h(R.tempo)}</li>`:""}<li>Taxa ${brl(R.taxa)}</li><li>Pedido mínimo ${brl(R.minimo)}</li>`;
 }
+const compat=(a,b)=>a.prices?!!(b.prices&&Object.keys(a.prices).some(k=>b.prices[k])):!b.prices;
 function lista(){
   const q=busca.trim().toLowerCase();let out="",n=0;
   CATS.forEach(c=>{
-    const ps=P.filter(p=>p.cat===c.id&&(!q||(p.nome+" "+p.desc).toLowerCase().includes(q)));
-    if(!ps.length)return;n+=ps.length;
-    out+=`<section class="cat" id="sec-${c.id}"><h2>${h(c.nome)}</h2>`+ps.map(p=>{
+    const pz=/pizza/i.test(c.nome);let ps=P.filter(p=>p.cat===c.id&&(!q||(p.nome+" "+p.desc).toLowerCase().includes(q)));
+    if(pz&&nsab===2&&primeiro)ps=ps.filter(x=>x.id!==primeiro.id&&compat(primeiro,x));
+    const topo2=pz&&P.some(p=>p.cat===c.id&&p.pizza)?`<div class="sab"><b>Quantos sabores?</b><div class="opt"><button type="button" data-n="1" aria-pressed="${nsab===1}" class="${nsab===1?"on":""}">1 sabor</button><button type="button" data-n="2" aria-pressed="${nsab===2}" class="${nsab===2?"on":""}">2 sabores</button></div>${nsab===2?`<p class="nota">${primeiro?`1º sabor: <b>${h(primeiro.nome)}</b>. Agora escolha o 2º sabor. <button type="button" class="mini" data-reset1>Trocar</button>${ps.length?"":" Nenhum outro sabor tem os mesmos tamanhos."}`:"Toque no 1º sabor e depois no 2º. O preço é o do sabor mais caro."}</p>`:""}</div>`:"";
+    if(!ps.length&&!(topo2&&primeiro))return;n+=ps.length||1;
+    out+=`<section class="cat" id="sec-${c.id}"><h2>${h(c.nome)}</h2>${topo2}`+ps.map(p=>{
       const preco=p.prices?"A partir de "+brl(Math.min(...Object.values(p.prices))):brl(p.preco);
       return `<button type="button" class="item"${p.esgotado?' aria-disabled="true"':` data-id="${p.id}"`}><div class="tx"><b>${h(p.nome)}${p.esgotado?'<span class="tag">Esgotado</span>':""}</b><small>${h(p.desc)}</small><span class="pr">${preco}</span></div><div class="ph" aria-hidden="true">${p.img?`<img src="${h(p.img)}" alt="">`:p.emoji}</div></button>`}).join("")+`</section>`});
   $("lista").innerHTML=n?out:`<p class="vazio">Nada encontrado para "${h(busca)}". Tente outra palavra.</p>`;
@@ -225,29 +236,30 @@ document.querySelectorAll("dialog").forEach(d=>{
 
 /* ---------- produto ---------- */
 const outrasPizzas=p=>P.filter(x=>x.pizza&&x.id!==p.id&&!x.esgotado);
-const opcOutro=(p,t,sel)=>`<option value="">${t?"Escolha o segundo sabor":"Escolha o tamanho primeiro"}</option>`+(t?outrasPizzas(p).filter(o=>o.prices[t]).map(o=>`<option value="${o.id}"${o.id===sel?" selected":""}>${h(o.nome)}</option>`).join(""):"");
+const opcOutro=(p,t,sel)=>{const ok=p.prices?!!t:true;return `<option value="">${ok?"Escolha o segundo sabor":"Escolha o tamanho primeiro"}</option>`+(ok?outrasPizzas(p).filter(o=>p.prices?(o.prices&&o.prices[t]):!o.prices).map(o=>`<option value="${o.id}"${o.id===sel?" selected":""}>${h(o.nome)}</option>`).join(""):"")};
 function precoUnit(p,s){
   let base=0;
   if(p.prices){const t=s.tam;if(t){base=p.prices[t];if(s.meio&&s.outro){const o=P.find(x=>x.id===s.outro);if(o&&o.prices[t])base=Math.max(base,o.prices[t])}}}
-  else base=p.preco;
+  else{base=p.preco;if(s.meio&&s.outro){const o=P.find(x=>x.id===s.outro);if(o&&!o.prices)base=Math.max(base,o.preco)}}
   let extra=0;(p.grupos||[]).forEach(g=>(s.g[g.id]||[]).forEach(i=>extra+=g.ops[i][1]));
   return base+extra;
 }
-function abrirProduto(id){
-  const p=P.find(x=>x.id===id);S={p,tam:null,g:{},meio:false,outro:"",obs:"",qtd:1};
+function abrirProduto(id,id2){
+  const p=P.find(x=>x.id===id),o=id2?P.find(x=>x.id===id2):null;S={p,tam:null,g:{},meio:!!o,outro:o?o.id:"",obs:"",qtd:1};
   p.grupos.forEach(g=>{S.g[g.id]=(!g.req&&g.max===1)?[0]:[]});
-  const tam=p.prices?`<fieldset><legend>Tamanho <span class="req">Obrigatório</span></legend>${Object.entries(p.prices).map(([k,v])=>`<label class="op"><input type="radio" name="tam" value="${h(k)}"${Object.keys(p.prices).length===1?" checked":""}><span>${h(k)}</span><em>${brl(v)}</em></label>`).join("")}</fieldset>
-   ${p.pizza?`<fieldset><legend>Meio a meio</legend><label class="op"><input type="checkbox" id="meio"><span>Dividir com outro sabor</span></label><div id="meiobox" hidden><select id="outro" aria-label="Segundo sabor">${opcOutro(p,Object.keys(p.prices).length===1?Object.keys(p.prices)[0]:null,"")}</select><p class="mut" style="margin-top:6px">Vale o preço do sabor mais caro.</p></div></fieldset>`:""}`:"";
+  const tams=p.prices?Object.entries(p.prices).filter(([k])=>!o||(o.prices&&o.prices[k])).map(([k,v])=>[k,o?Math.max(v,o.prices[k]):v]):[];
+  const unico=tams.length===1?tams[0][0]:null;
+  const tam=tams.length?`<fieldset><legend>Tamanho <span class="req">Obrigatório</span></legend>${tams.map(([k,v])=>`<label class="op"><input type="radio" name="tam" value="${h(k)}"${unico?" checked":""}><span>${h(k)}</span><em>${brl(v)}</em></label>`).join("")}</fieldset>`:"";
+  const meio=o?`<p class="nota">Meio a meio: ½ ${h(p.nome)} + ½ ${h(o.nome)}. Vale o preço do sabor mais caro.</p>`:"";
   const grupos=p.grupos.map(g=>{
     const radio=g.max===1;
     return `<fieldset><legend>${h(g.nome)} ${g.req?'<span class="req">Obrigatório</span>':(g.max>1?`<span class="req">Até ${g.max}</span>`:"")}</legend>${g.ops.map((o,i)=>`<label class="op"><input type="${radio?"radio":"checkbox"}" name="g_${g.id}" data-g="${g.id}" value="${i}"${(!g.req&&radio&&i===0)?" checked":""}><span>${h(o[0])}</span>${o[1]?`<em>+ ${brl(o[1])}</em>`:""}</label>`).join("")}</fieldset>`}).join("");
   const d=$("dp");
-  d.innerHTML=`<form class="sh" id="fp" novalidate><div class="sb2"><button type="button" class="x" data-fechar aria-label="Fechar">✕</button><div class="hero" aria-hidden="true">${p.img?`<img src="${h(p.img)}" alt="">`:p.emoji}</div><h2>${h(p.nome)}</h2><p class="mut">${h(p.desc)}</p>${tam}${grupos}<label class="l" for="obs">Observação</label><textarea id="obs" maxlength="140" placeholder="Ex.: sem cebola"></textarea></div><div class="sf"><p class="err" id="perr" role="alert"></p><div class="row"><div class="step"><button type="button" data-q="-1" aria-label="Menos um">−</button><output id="qv">1</output><button type="button" data-q="1" aria-label="Mais um">+</button></div><button type="submit" class="btn" id="add"></button></div></div></form>`;
+  d.innerHTML=`<form class="sh" id="fp" novalidate><div class="sb2"><button type="button" class="x" data-fechar aria-label="Fechar">✕</button><div class="hero" aria-hidden="true">${p.img?`<img src="${h(p.img)}" alt="">`:p.emoji}</div><h2>${o?"½ "+h(p.nome)+" + ½ "+h(o.nome):h(p.nome)}</h2><p class="mut">${o?"":h(p.desc)}</p>${meio}${tam}${grupos}<label class="l" for="obs">Observação</label><textarea id="obs" maxlength="140" placeholder="Ex.: sem cebola"></textarea></div><div class="sf"><p class="err" id="perr" role="alert"></p><div class="row"><div class="step"><button type="button" data-q="-1" aria-label="Menos um">−</button><output id="qv">1</output><button type="button" data-q="1" aria-label="Mais um">+</button></div><button type="submit" class="btn" id="add"></button></div></div></form>`;
   lerForm();atualizaBtn();abrir(d);
 }
 function lerForm(){
   const f=$("fp");S.tam=(f.querySelector('input[name="tam"]:checked')||{}).value||null;
-  S.meio=!!($("meio")&&$("meio").checked);S.outro=$("outro")?$("outro").value:"";
   S.p.grupos.forEach(g=>{S.g[g.id]=[...f.querySelectorAll(`input[data-g="${g.id}"]:checked`)].map(i=>+i.value)});
   S.obs=$("obs").value.trim();
 }
@@ -260,15 +272,14 @@ $("dp").addEventListener("change",e=>{
   const t=e.target;
   if(t.matches('input[type="checkbox"][data-g]')){const g=S.p.grupos.find(x=>x.id===t.dataset.g);
     if(g&&[...$("fp").querySelectorAll(`input[data-g="${g.id}"]:checked`)].length>g.max){t.checked=false;$("perr").textContent="Você pode escolher até "+g.max+" em "+g.nome+".";return}}
-  if(t.id==="meio")$("meiobox").hidden=!t.checked;
-  $("perr").textContent="";lerForm();if(t.name==="tam"&&$("outro")){$("outro").innerHTML=opcOutro(S.p,S.tam,S.outro);lerForm()}atualizaBtn();
+  $("perr").textContent="";lerForm();atualizaBtn();
 });
 $("dp").addEventListener("input",e=>{if(e.target.id==="obs")S.obs=e.target.value.trim()});
 $("dp").addEventListener("submit",e=>{
   e.preventDefault();lerForm();const p=S.p,err=$("perr");
   if(p.prices&&!S.tam){err.textContent="Escolha o tamanho.";return}
   if(S.meio&&!S.outro){err.textContent="Escolha o segundo sabor ou desmarque o meio a meio.";return}
-  if(S.meio){const o2=P.find(x=>x.id===S.outro);if(!o2||!o2.prices||!o2.prices[S.tam]){err.textContent="O segundo sabor não tem esse tamanho.";return}}
+  if(S.meio){const o2=P.find(x=>x.id===S.outro);if(!o2||!(p.prices?(o2.prices&&o2.prices[S.tam]):!o2.prices)){err.textContent=p.prices?"O segundo sabor não tem esse tamanho.":"Escolha um segundo sabor compatível.";return}}
   for(const g of p.grupos)if(g.req&&!(S.g[g.id]||[]).length){err.textContent="Escolha uma opção em "+g.nome+".";return}
   const o=S.meio?P.find(x=>x.id===S.outro):null;
   let nome=(p.pizza?"Pizza ":"")+(o?"½ "+p.nome+" + ½ "+o.nome:p.nome);
@@ -278,7 +289,7 @@ $("dp").addEventListener("submit",e=>{
   const key=JSON.stringify([p.id,S.tam,S.outro,linhas,S.obs]);
   const ex=C.find(i=>i.key===key);
   if(ex)ex.qtd=Math.min(99,ex.qtd+S.qtd);else C.push({key,nome,tam:S.tam,linhas,obs:S.obs,qtd:S.qtd,unit});
-  fechar($("dp"));barra();aviso("Adicionado à sacola");
+  fechar($("dp"));primeiro=null;lista();barra();aviso("Adicionado à sacola");
 });
 
 /* ---------- sacola e finalização ---------- */
@@ -363,7 +374,12 @@ function mensagem(){
 const linkZap=()=>"https://wa.me/"+R.whats+"?text="+encodeURIComponent(mensagem());
 
 /* ---------- eventos da página ---------- */
-$("lista").addEventListener("click",e=>{const b=e.target.closest(".item");if(b&&b.dataset.id)abrirProduto(b.dataset.id)});
+$("lista").addEventListener("click",e=>{
+  const n=e.target.closest("[data-n]");if(n){nsab=+n.dataset.n;primeiro=null;lista();return}
+  if(e.target.closest("[data-reset1]")){primeiro=null;lista();return}
+  const b=e.target.closest(".item");if(!b||!b.dataset.id)return;const p=P.find(x=>x.id===b.dataset.id);
+  if(p.pizza&&nsab===2){if(!primeiro){primeiro=p;lista();aviso("Agora escolha o 2º sabor");return}abrirProduto(primeiro.id,p.id);return}
+  abrirProduto(p.id)});
 $("cats").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const s=$("sec-"+b.dataset.c);if(s)s.scrollIntoView({behavior:"smooth",block:"start"})});
 $("q").addEventListener("input",e=>{busca=e.target.value;lista();observa()});
 $("ver").addEventListener("click",abrirSacola);
@@ -395,7 +411,7 @@ async function envia(dataUrl){await renova();const blob=await (await fetch(dataU
 function aplicaRest(r){restRow=r;Object.assign(R,{nome:r.nome,slogan:r.slogan||"",logo:r.logo_url||"🍽️",whats:r.whatsapp||"",taxa:+r.taxa_entrega||0,minimo:+r.pedido_minimo||0,tempo:r.tempo_entrega||"",abre:r.abre?r.abre.slice(0,5):"",fecha:r.fecha?r.fecha.slice(0,5):"",dias:r.dias||[0,1,2,3,4,5,6],pausado:!!r.pausado})}
 async function carregaDados(rid){const [cs,ps]=await Promise.all([db("GET",`categorias?restaurante_id=eq.${rid}&select=*&order=ordem,nome`),db("GET",`produtos?restaurante_id=eq.${rid}&select=*&order=ordem,nome`)]);
   CATS.splice(0,CATS.length,...cs.map(c=>({id:c.id,nome:c.nome,emoji:c.emoji||"🍽️"})));
-  P.splice(0,P.length,...ps.map(p=>{const c=CATS.find(x=>x.id===p.categoria_id)||{};return{id:p.id,cat:p.categoria_id,nome:p.nome,desc:p.descricao||"",preco:+p.preco||0,prices:p.tamanhos||undefined,grupos:p.grupos||[],img:p.foto_url||"",esgotado:!!p.esgotado,emoji:c.emoji||"🍽️",pizza:!!p.tamanhos&&/pizza/i.test(c.nome||"")}}))}
+  P.splice(0,P.length,...ps.map(p=>{const c=CATS.find(x=>x.id===p.categoria_id)||{};return{id:p.id,cat:p.categoria_id,nome:p.nome,desc:p.descricao||"",preco:+p.preco||0,prices:p.tamanhos||undefined,grupos:p.grupos||[],img:p.foto_url||"",esgotado:!!p.esgotado,emoji:c.emoji||"🍽️",pizza:/pizza/i.test(c.nome||"")}}))}
 const tudo=()=>{topo();chips();lista();barra();observa()};
 const PW=h2=>`<div class="pw">${h2}</div>`;
 function mostra(v){$("app").hidden=v!=="cli";$("painel").hidden=v==="cli";if(v==="cli")barra();else $("bar").hidden=true}
@@ -506,6 +522,10 @@ $("painel").addEventListener("submit",e=>{e.preventDefault();const f=e.target,E=
     await db("POST","categorias",{restaurante_id:restId,nome,emoji:g("emoji").value.trim()||"🍽️",ordem:CATS.length});await recarrega();aviso("Categoria adicionada")}
   })});
 
+setInterval(chip,60000);
+$("shr").onclick=async()=>{const url=location.href.split("#")[0];
+  try{if(navigator.share){await navigator.share({title:R.nome,text:"Veja o cardápio de "+R.nome,url});return}}catch(e){if(e&&e.name==="AbortError")return}
+  try{await navigator.clipboard.writeText(url);aviso("Link copiado")}catch{aviso("Copie o endereço na barra do navegador")}};
 rota();
 </script>
 </body>
