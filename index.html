@@ -153,6 +153,9 @@ section.cat h2{color:var(--acc)}.pr{color:var(--ok)}
 .ad legend small{display:block;font-weight:400;color:var(--mut);font-size:.82rem}
 .ad .op{border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;padding:0 2px;margin:0;min-height:54px}
 .ad .op input{width:24px;height:24px;border-radius:6px}.ad .op em{color:var(--ink);font-weight:700}
+.hero{position:relative;overflow:hidden;height:170px}
+.hero img,.ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.hero img.lg,.ph img.lg{object-fit:contain;padding:18px;background:#fff}.ph img.lg{padding:10px}
 </style>
 </head>
 <body>
@@ -240,7 +243,7 @@ function lista(){
     if(!ps.length&&!(topo2&&primeiro))return;n+=ps.length||1;
     out+=`<section class="cat" id="sec-${c.id}"><h2>${h(c.nome)}</h2>${topo2}${topo2?`<p class="sabh">${nsab===2?"Escolha os 2 sabores":"Escolha o sabor"}</p>`:""}`+ps.map(p=>{
       const preco=p.prices?"A partir de "+brl(Math.min(...Object.values(p.prices))):brl(p.preco);
-      return `<button type="button" class="item"${p.esgotado?' aria-disabled="true"':` data-id="${p.id}"`}><div class="tx"><b>${h(p.nome)}${p.esgotado?'<span class="tag">Esgotado</span>':""}</b><small>${h(p.desc)}</small><span class="pr">${preco}</span></div><div class="ph" aria-hidden="true">${p.img?`<img src="${h(p.img)}" alt="">`:p.emoji}</div></button>`}).join("")+`</section>`});
+      return `<button type="button" class="item"${p.esgotado?' aria-disabled="true"':` data-id="${p.id}"`}><div class="tx"><b>${h(p.nome)}${p.esgotado?'<span class="tag">Esgotado</span>':""}</b><small>${h(p.desc)}</small><span class="pr">${preco}</span></div><div class="ph" aria-hidden="true">${miniatura(p)}</div></button>`}).join("")+`</section>`});
   $("lista").innerHTML=n?out:`<p class="vazio">Nada encontrado para "${h(busca)}". Tente outra palavra.</p>`;
   $("cats").hidden=!n;
 }
@@ -271,6 +274,7 @@ function precoUnit(p,s){
   let extra=0;(p.grupos||[]).forEach(g=>(s.g[g.id]||[]).forEach(i=>extra+=g.ops[i][1]));
   return base+extra;
 }
+const miniatura=p=>p.img?`<img src="${h(p.img)}" alt="">`:(/^(data:image|https?:)/.test(R.logo)?`<img class="lg" src="${h(R.logo)}" alt="">`:p.emoji);
 const comAdicionais=p=>p.pizza&&(R.adicionais||[]).length?{...p,grupos:[...p.grupos,{id:"ad",nome:"Adicionais",req:false,max:99,ops:R.adicionais.map(a=>[a.nome,+a.preco||0])}]}:p;
 function abrirProduto(id,id2){
   const p0=P.find(x=>x.id===id),p=comAdicionais(p0),o=id2?P.find(x=>x.id===id2):null;S={p,tam:null,g:{},meio:!!o,outro:o?o.id:"",obs:"",qtd:1};
@@ -283,7 +287,7 @@ function abrirProduto(id,id2){
     const radio=g.max===1;
     return `<fieldset${g.id==="ad"?' class="ad"':""}><legend>${g.id==="ad"?'Mais alguma coisa?<small>opcional, escolha quantos quiser</small>':h(g.nome)+" "+(g.req?'<span class="req">Obrigatório</span>':(g.max>1?`<span class="req">Até ${g.max}</span>`:""))}</legend>${g.ops.map((o,i)=>`<label class="op"><input type="${radio?"radio":"checkbox"}" name="g_${g.id}" data-g="${g.id}" value="${i}"${(!g.req&&radio&&i===0)?" checked":""}><span>${h(o[0])}</span>${o[1]?`<em>+ ${brl(o[1])}</em>`:""}</label>`).join("")}</fieldset>`}).join("");
   const d=$("dp");
-  d.innerHTML=`<form class="sh" id="fp" novalidate><div class="sb2"><button type="button" class="x" data-fechar aria-label="Fechar">✕</button><div class="hero" aria-hidden="true">${p.img?`<img src="${h(p.img)}" alt="">`:p.emoji}</div><h2>${o?"½ "+h(p.nome)+" + ½ "+h(o.nome):h(p.nome)}</h2><p class="mut">${o?"":h(p.desc)}</p>${meio}${tam}${grupos}<label class="l" for="obs">Observação</label><textarea id="obs" maxlength="140" placeholder="Ex.: sem cebola"></textarea></div><div class="sf"><p class="err" id="perr" role="alert"></p><div class="row"><div class="step"><button type="button" data-q="-1" aria-label="Menos um">−</button><output id="qv">1</output><button type="button" data-q="1" aria-label="Mais um">+</button></div><button type="submit" class="btn" id="add"></button></div></div></form>`;
+  d.innerHTML=`<form class="sh" id="fp" novalidate><div class="sb2"><button type="button" class="x" data-fechar aria-label="Fechar">✕</button><div class="hero" aria-hidden="true">${miniatura(p)}</div><h2>${o?"½ "+h(p.nome)+" + ½ "+h(o.nome):h(p.nome)}</h2><p class="mut">${o?"":h(p.desc)}</p>${meio}${tam}${grupos}<label class="l" for="obs">Observação</label><textarea id="obs" maxlength="140" placeholder="Ex.: sem cebola"></textarea></div><div class="sf"><p class="err" id="perr" role="alert"></p><div class="row"><div class="step"><button type="button" data-q="-1" aria-label="Menos um">−</button><output id="qv">1</output><button type="button" data-q="1" aria-label="Mais um">+</button></div><button type="submit" class="btn" id="add"></button></div></div></form>`;
   lerForm();atualizaBtn();abrir(d);
 }
 function lerForm(){
