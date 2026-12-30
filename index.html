@@ -225,9 +225,10 @@ document.querySelectorAll("dialog").forEach(d=>{
 
 /* ---------- produto ---------- */
 const outrasPizzas=p=>P.filter(x=>x.pizza&&x.id!==p.id&&!x.esgotado);
+const opcOutro=(p,t,sel)=>`<option value="">${t?"Escolha o segundo sabor":"Escolha o tamanho primeiro"}</option>`+(t?outrasPizzas(p).filter(o=>o.prices[t]).map(o=>`<option value="${o.id}"${o.id===sel?" selected":""}>${h(o.nome)}</option>`).join(""):"");
 function precoUnit(p,s){
   let base=0;
-  if(p.prices){const t=s.tam;if(t){base=p.prices[t];if(s.meio&&s.outro){const o=P.find(x=>x.id===s.outro);if(o)base=Math.max(base,o.prices[t])}}}
+  if(p.prices){const t=s.tam;if(t){base=p.prices[t];if(s.meio&&s.outro){const o=P.find(x=>x.id===s.outro);if(o&&o.prices[t])base=Math.max(base,o.prices[t])}}}
   else base=p.preco;
   let extra=0;(p.grupos||[]).forEach(g=>(s.g[g.id]||[]).forEach(i=>extra+=g.ops[i][1]));
   return base+extra;
@@ -235,14 +236,14 @@ function precoUnit(p,s){
 function abrirProduto(id){
   const p=P.find(x=>x.id===id);S={p,tam:null,g:{},meio:false,outro:"",obs:"",qtd:1};
   p.grupos.forEach(g=>{S.g[g.id]=(!g.req&&g.max===1)?[0]:[]});
-  const tam=p.prices?`<fieldset><legend>Tamanho <span class="req">Obrigatório</span></legend>${Object.entries(p.prices).map(([k,v])=>`<label class="op"><input type="radio" name="tam" value="${h(k)}"><span>${h(k)}</span><em>${brl(v)}</em></label>`).join("")}</fieldset>
-   ${p.pizza?`<fieldset><legend>Meio a meio</legend><label class="op"><input type="checkbox" id="meio"><span>Dividir com outro sabor</span></label><div id="meiobox" hidden><select id="outro" aria-label="Segundo sabor"><option value="">Escolha o segundo sabor</option>${outrasPizzas(p).map(o=>`<option value="${o.id}">${h(o.nome)}</option>`).join("")}</select><p class="mut" style="margin-top:6px">Vale o preço do sabor mais caro.</p></div></fieldset>`:""}`:"";
+  const tam=p.prices?`<fieldset><legend>Tamanho <span class="req">Obrigatório</span></legend>${Object.entries(p.prices).map(([k,v])=>`<label class="op"><input type="radio" name="tam" value="${h(k)}"${Object.keys(p.prices).length===1?" checked":""}><span>${h(k)}</span><em>${brl(v)}</em></label>`).join("")}</fieldset>
+   ${p.pizza?`<fieldset><legend>Meio a meio</legend><label class="op"><input type="checkbox" id="meio"><span>Dividir com outro sabor</span></label><div id="meiobox" hidden><select id="outro" aria-label="Segundo sabor">${opcOutro(p,Object.keys(p.prices).length===1?Object.keys(p.prices)[0]:null,"")}</select><p class="mut" style="margin-top:6px">Vale o preço do sabor mais caro.</p></div></fieldset>`:""}`:"";
   const grupos=p.grupos.map(g=>{
     const radio=g.max===1;
     return `<fieldset><legend>${h(g.nome)} ${g.req?'<span class="req">Obrigatório</span>':(g.max>1?`<span class="req">Até ${g.max}</span>`:"")}</legend>${g.ops.map((o,i)=>`<label class="op"><input type="${radio?"radio":"checkbox"}" name="g_${g.id}" data-g="${g.id}" value="${i}"${(!g.req&&radio&&i===0)?" checked":""}><span>${h(o[0])}</span>${o[1]?`<em>+ ${brl(o[1])}</em>`:""}</label>`).join("")}</fieldset>`}).join("");
   const d=$("dp");
   d.innerHTML=`<form class="sh" id="fp" novalidate><div class="sb2"><button type="button" class="x" data-fechar aria-label="Fechar">✕</button><div class="hero" aria-hidden="true">${p.img?`<img src="${h(p.img)}" alt="">`:p.emoji}</div><h2>${h(p.nome)}</h2><p class="mut">${h(p.desc)}</p>${tam}${grupos}<label class="l" for="obs">Observação</label><textarea id="obs" maxlength="140" placeholder="Ex.: sem cebola"></textarea></div><div class="sf"><p class="err" id="perr" role="alert"></p><div class="row"><div class="step"><button type="button" data-q="-1" aria-label="Menos um">−</button><output id="qv">1</output><button type="button" data-q="1" aria-label="Mais um">+</button></div><button type="submit" class="btn" id="add"></button></div></div></form>`;
-  atualizaBtn();abrir(d);
+  lerForm();atualizaBtn();abrir(d);
 }
 function lerForm(){
   const f=$("fp");S.tam=(f.querySelector('input[name="tam"]:checked')||{}).value||null;
@@ -260,13 +261,14 @@ $("dp").addEventListener("change",e=>{
   if(t.matches('input[type="checkbox"][data-g]')){const g=S.p.grupos.find(x=>x.id===t.dataset.g);
     if(g&&[...$("fp").querySelectorAll(`input[data-g="${g.id}"]:checked`)].length>g.max){t.checked=false;$("perr").textContent="Você pode escolher até "+g.max+" em "+g.nome+".";return}}
   if(t.id==="meio")$("meiobox").hidden=!t.checked;
-  $("perr").textContent="";lerForm();atualizaBtn();
+  $("perr").textContent="";lerForm();if(t.name==="tam"&&$("outro")){$("outro").innerHTML=opcOutro(S.p,S.tam,S.outro);lerForm()}atualizaBtn();
 });
 $("dp").addEventListener("input",e=>{if(e.target.id==="obs")S.obs=e.target.value.trim()});
 $("dp").addEventListener("submit",e=>{
   e.preventDefault();lerForm();const p=S.p,err=$("perr");
   if(p.prices&&!S.tam){err.textContent="Escolha o tamanho.";return}
   if(S.meio&&!S.outro){err.textContent="Escolha o segundo sabor ou desmarque o meio a meio.";return}
+  if(S.meio){const o2=P.find(x=>x.id===S.outro);if(!o2||!o2.prices||!o2.prices[S.tam]){err.textContent="O segundo sabor não tem esse tamanho.";return}}
   for(const g of p.grupos)if(g.req&&!(S.g[g.id]||[]).length){err.textContent="Escolha uma opção em "+g.nome+".";return}
   const o=S.meio?P.find(x=>x.id===S.outro):null;
   let nome=(p.pizza?"Pizza ":"")+(o?"½ "+p.nome+" + ½ "+o.nome:p.nome);
